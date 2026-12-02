@@ -193,7 +193,7 @@ func (a *RookAddon) gatherNodeLogs(namespace string, nodeName string, dataDir st
 	rd := NewRemoteDirectory(agent.Pod, a.Options(), a.log)
 	src := filepath.Join(dataDir, namespace, "log")
 
-	if err := rd.Gather(src, logs); err != nil {
+	if err := rd.Gather(a.Context(), src, logs); err != nil {
 		a.log.Warnf("Cannot copy %q from agent pod %q: %s", src, agent.Pod.Name, err)
 	}
 

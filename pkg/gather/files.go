@@ -5,6 +5,7 @@ package gather
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -28,12 +29,12 @@ func NewRemoteDirectory(pod *corev1.Pod, opts *Options, log *zap.SugaredLogger) 
 	return &RemoteDirectory{pod: pod, opts: opts, log: log}
 }
 
-func (d *RemoteDirectory) Gather(src string, dst string) error {
+func (d *RemoteDirectory) Gather(ctx context.Context, src string, dst string) error {
 	// We run remote tar and pipe the output to local tar:
 	// kubectl exec ... -- tar cf - src | tar xf - -C dst
 
 	var remoteError bytes.Buffer
-	remoteTar := d.remoteTarCommand(src)
+	remoteTar := d.remoteTarCommand(ctx, src)
 	remoteTar.Stderr = &remoteError
 
 	pipe, err := remoteTar.StdoutPipe()
@@ -42,7 +43,7 @@ func (d *RemoteDirectory) Gather(src string, dst string) error {
 	}
 
 	var localError bytes.Buffer
-	localTar := d.localTarCommand(dst, d.pathComponents(src))
+	localTar := d.localTarCommand(ctx, dst, d.pathComponents(src))
 	localTar.Stderr = &localError
 	localTar.Stdin = pipe
 
@@ -66,6 +67,9 @@ func (d *RemoteDirectory) Gather(src string, dst string) error {
 	remoteErr := remoteTar.Wait()
 
 	if remoteErr != nil {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		stderr := remoteError.String()
 		if !d.isFileChangedError(remoteErr, stderr) {
 			return fmt.Errorf("remote tar error: %s: %q", remoteErr, stderr)
@@ -73,6 +77,9 @@ func (d *RemoteDirectory) Gather(src string, dst string) error {
 	}
 
 	if localErr != nil {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		return fmt.Errorf("local tar error: %s: %q", localErr, localError.String())
 	}
 
@@ -88,7 +95,7 @@ func (d *RemoteDirectory) isFileChangedError(err error, stderr string) bool {
 	return ok && exitErr.ExitCode() == 1 && tarFileChangedError.MatchString(stderr)
 }
 
-func (d *RemoteDirectory) remoteTarCommand(src string) *exec.Cmd {
+func (d *RemoteDirectory) remoteTarCommand(ctx context.Context, src string) *exec.Cmd {
 	args := []string{
 		"exec",
 		d.pod.Name,
@@ -104,10 +111,10 @@ func (d *RemoteDirectory) remoteTarCommand(src string) *exec.Cmd {
 	}
 	args = append(args, "--", "tar", "cf", "-", src)
 
-	return exec.Command("kubectl", args...)
+	return exec.CommandContext(ctx, "kubectl", args...)
 }
 
-func (d *RemoteDirectory) localTarCommand(dst string, strip int) *exec.Cmd {
+func (d *RemoteDirectory) localTarCommand(ctx context.Context, dst string, strip int) *exec.Cmd {
 	args := []string{
 		"xf",
 		"-",
@@ -115,16 +122,15 @@ func (d *RemoteDirectory) localTarCommand(dst string, strip int) *exec.Cmd {
 		"--strip-components=" + strconv.Itoa(strip),
 	}
 
-	return exec.Command("tar", args...)
+	return exec.CommandContext(ctx, "tar", args...)
 }
 
 func (d *RemoteDirectory) silentTerminate(cmd *exec.Cmd) {
 	if err := cmd.Process.Kill(); err != nil {
 		d.log.Warnf("Cannot kill command %v: %s", cmd, err)
-		return
 	}
 
-	// Command was terminated by signal 9.
+	// Even if cancellation already killed the process, it must be reaped.
 	_ = cmd.Wait()
 }
 
