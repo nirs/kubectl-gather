@@ -3,9 +3,11 @@
 package e2e
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 
 	"github.com/nirs/kubectl-gather/e2e/logging"
 	"github.com/nirs/kubectl-gather/e2e/test"
@@ -19,14 +21,25 @@ const kubectlGather = "../kubectl-gather"
 // kept in the message without nesting another timestamp and level.
 func runGather(t *test.T, args ...string) error {
 	args = append(args, "--log-format", "json")
-	cmd := exec.Command(kubectlGather, args...)
+	// The slowest single-gather test took 10.66s in CI. Allow 3x that,
+	// rounded up to a minute, independently of the product timeout.
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, kubectlGather, args...)
+	cmd.WaitDelay = time.Second
 	t.Debugf("Running %s", cmd)
 
 	logger := logging.NewJSONLogger(t.Log)
 	defer logger.Flush()
 	cmd.Stderr = logger
 
-	return cmd.Run()
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return err
+	}
+	return nil
 }
 
 // mustGatherVersion returns the version of the gathered data, as written by
