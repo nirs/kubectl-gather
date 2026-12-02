@@ -4,6 +4,7 @@
 package gather
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"slices"
@@ -14,6 +15,9 @@ import (
 )
 
 type AddonBackend interface {
+	// Context returns the context for this gather run.
+	Context() context.Context
+
 	// Config returns the rest config for this cluster that can be used to
 	// create a new client.
 	Config() *rest.Config
