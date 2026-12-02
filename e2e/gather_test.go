@@ -132,6 +132,8 @@ func TestGatherRemote(dt *testing.T) {
 		t.Skip("oc not found, skipping remote test")
 	}
 
+	t.Cleanup(func() { cleanupMustGatherNamespaces(t) })
+
 	outputDir := "out/test-gather-remote"
 
 	if err := runGather(t,
@@ -169,6 +171,8 @@ func TestGatherMultipleKubeconfigsRemote(dt *testing.T) {
 	if _, err := exec.LookPath("oc"); err != nil {
 		t.Skip("oc not found, skipping remote test")
 	}
+
+	t.Cleanup(func() { cleanupMustGatherNamespaces(t) })
 
 	outputDir := "out/test-gather-multi-kubeconfig-remote"
 
