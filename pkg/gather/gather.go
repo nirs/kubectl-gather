@@ -408,9 +408,13 @@ func (g *Gatherer) gatherResources(r *resourceInfo, namespace string) {
 	opts := metav1.ListOptions{Limit: listResourcesLimit}
 	count := 0
 
-	for {
+	for g.ctx.Err() == nil {
 		list, err := g.listResources(r, namespace, opts)
 		if err != nil {
+			if g.ctx.Err() != nil {
+				break
+			}
+
 			// Fall back to full list only if this was an attempt to get the next
 			// page and the resource expired.
 			if opts.Continue == "" || !apierrors.IsResourceExpired(err) {
@@ -431,6 +435,10 @@ func (g *Gatherer) gatherResources(r *resourceInfo, namespace string) {
 		}
 
 		for i := range list.Items {
+			if g.ctx.Err() != nil {
+				break
+			}
+
 			item := &list.Items[i]
 			key := g.keyFromResource(r, item)
 
