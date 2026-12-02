@@ -4,6 +4,7 @@
 package gather
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,7 +34,7 @@ func NewRemoteCommand(
 	return &RemoteCommand{pod: pod, opts: opts, log: log, directory: directory}
 }
 
-func (c *RemoteCommand) Gather(command ...string) error {
+func (c *RemoteCommand) Gather(ctx context.Context, command ...string) error {
 	start := time.Now()
 
 	args := []string{
@@ -58,13 +59,16 @@ func (c *RemoteCommand) Gather(command ...string) error {
 	}
 
 	defer writer.Close()
-	cmd := exec.Command("kubectl", args...)
+	cmd := exec.CommandContext(ctx, "kubectl", args...)
 	cmd.Stdout = writer
 
 	c.log.Debugf("Running command: %s", cmd)
 	err = cmd.Run()
 	c.log.Debugf("Gathered %q in %.3f seconds", filename, time.Since(start).Seconds())
 
+	if err != nil && ctx.Err() != nil {
+		return ctx.Err()
+	}
 	return err
 }
 
