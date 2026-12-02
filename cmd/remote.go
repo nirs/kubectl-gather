@@ -5,18 +5,21 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/nirs/kubectl-gather/pkg/gather"
 	"github.com/nirs/kubectl-gather/pkg/kubeconfig"
 )
 
-func remoteGather(clusterConfigs []*kubeconfig.Config) {
+func remoteGather(ctx context.Context, clusterConfigs []*kubeconfig.Config) {
 	start := time.Now()
 
 	wg := sync.WaitGroup{}
@@ -29,7 +32,7 @@ func remoteGather(clusterConfigs []*kubeconfig.Config) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := runMustGather(clusterConfig, clusterDir); err != nil {
+			if err := runMustGather(ctx, clusterConfig, clusterDir); err != nil {
 				errors <- err
 			}
 		}()
@@ -46,17 +49,20 @@ func remoteGather(clusterConfigs []*kubeconfig.Config) {
 		len(clusterConfigs), time.Since(start).Seconds())
 }
 
-func runMustGather(config *kubeconfig.Config, directory string) error {
+func runMustGather(ctx context.Context, config *kubeconfig.Config, directory string) error {
 	log.Infof("Gathering on remote cluster %q", config.Name)
 	start := time.Now()
 
 	var stderr bytes.Buffer
 
-	cmd := mustGatherCommand(config, directory)
+	cmd := mustGatherCommand(ctx, config, directory)
 	cmd.Stderr = &stderr
 
 	log.Debugf("Running command: %s", cmd)
 	if err := cmd.Run(); err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
 		return fmt.Errorf("oc adm must-gather error: %w: %s", err, stderr.String())
 	}
 
@@ -67,7 +73,7 @@ func runMustGather(config *kubeconfig.Config, directory string) error {
 	return nil
 }
 
-func mustGatherCommand(config *kubeconfig.Config, directory string) *exec.Cmd {
+func mustGatherCommand(ctx context.Context, config *kubeconfig.Config, directory string) *exec.Cmd {
 	args := []string{
 		"adm",
 		"must-gather",
@@ -112,5 +118,14 @@ func mustGatherCommand(config *kubeconfig.Config, directory string) *exec.Cmd {
 		args = append(args, remoteArgs...)
 	}
 
-	return exec.Command("oc", args...)
+	cmd := exec.CommandContext(ctx, "oc", args...)
+
+	// On Windows, Process.Signal cannot send SIGTERM; keep CommandContext's
+	// default Kill. Elsewhere, give oc a chance to clean up cluster resources.
+	if runtime.GOOS != "windows" {
+		cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+		cmd.WaitDelay = time.Minute
+	}
+
+	return cmd
 }
