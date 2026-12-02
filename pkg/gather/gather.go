@@ -71,6 +71,7 @@ type Addon interface {
 }
 
 type Gatherer struct {
+	ctx          context.Context
 	config       *rest.Config
 	httpClient   *http.Client
 	client       *dynamic.DynamicClient
@@ -127,6 +128,7 @@ func New(config *rest.Config, directory string, opts Options) (*Gatherer, error)
 	}
 
 	g := &Gatherer{
+		ctx:          context.TODO(),
 		config:       config,
 		httpClient:   httpClient,
 		client:       client,
@@ -197,7 +199,7 @@ func (g *Gatherer) Count() int {
 // clusterTime returns the current time on the cluster by reading the Date
 // header from an API server response.
 func (g *Gatherer) clusterTime() (*time.Time, error) {
-	req, err := http.NewRequest("GET", g.config.Host+"/version", nil)
+	req, err := http.NewRequestWithContext(g.ctx, "GET", g.config.Host+"/version", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -281,7 +283,7 @@ func (g *Gatherer) listAPIResources() ([]resourceInfo, error) {
 		return nil, err
 	}
 
-	items, err := client.ServerPreferredResources()
+	items, err := client.ServerPreferredResourcesWithContext(g.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -327,7 +329,7 @@ func (g *Gatherer) gatherNamespaces() ([]string, error) {
 
 	for _, namespace := range g.opts.Namespaces {
 		ns, err := g.client.Resource(gvr).
-			Get(context.TODO(), namespace, metav1.GetOptions{})
+			Get(g.ctx, namespace, metav1.GetOptions{})
 		if err != nil {
 			if !errors.IsNotFound(err) {
 				return nil, fmt.Errorf("cannot get namespace %q: %s", namespace, err)
@@ -464,17 +466,16 @@ func (g *Gatherer) listResources(
 ) (*unstructured.UnstructuredList, error) {
 	start := time.Now()
 
-	ctx := context.TODO()
 	var list *unstructured.UnstructuredList
 	var err error
 
 	if r.Namespaced {
 		list, err = g.client.Resource(r.GroupVersionResource).
 			Namespace(namespace).
-			List(ctx, opts)
+			List(g.ctx, opts)
 	} else {
 		list, err = g.client.Resource(r.GroupVersionResource).
-			List(ctx, opts)
+			List(g.ctx, opts)
 	}
 
 	if err != nil {
@@ -519,16 +520,15 @@ func (g *Gatherer) getResource(
 	r *resourceInfo,
 	name types.NamespacedName,
 ) (*unstructured.Unstructured, error) {
-	ctx := context.TODO()
 	var opts metav1.GetOptions
 
 	if r.Namespaced {
 		return g.client.Resource(r.GroupVersionResource).
 			Namespace(name.Namespace).
-			Get(ctx, name.Name, opts)
+			Get(g.ctx, name.Name, opts)
 	} else {
 		return g.client.Resource(r.GroupVersionResource).
-			Get(ctx, name.Name, opts)
+			Get(g.ctx, name.Name, opts)
 	}
 }
 
