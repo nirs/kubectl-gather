@@ -6,6 +6,7 @@ package gather
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,7 +16,7 @@ import (
 
 	"go.uber.org/zap"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/api/errors"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -155,24 +156,17 @@ func New(config *rest.Config, directory string, opts Options) (*Gatherer, error)
 	return g, nil
 }
 
+// Gather collects resources and waits for all started work to finish.
+// Use errors.Is on the returned error to check for context.Canceled or
+// context.DeadlineExceeded.
 func (g *Gatherer) Gather() error {
 	start := time.Now()
 	g.gatherQueue.Start()
 	g.inspectQueue.Start()
 
-	defer func() {
-		// Safe close even if some work was queued in prepare before it failed.
-		g.gatherQueue.Close()
-		_ = g.gatherQueue.Wait()
-		g.inspectQueue.Close()
-		_ = g.inspectQueue.Wait()
-	}()
-
-	// Start the prepare step, looking up namespaces and API resources and
-	// queuing work on the gather workqueue.
-	if err := g.prepare(); err != nil {
-		return err
-	}
+	// Prepare looks up namespaces and API resources and queues work on the
+	// gather queue. Even if it fails, wait for work already started.
+	prepareErr := g.prepare()
 	g.log.Debugf("Prepare step finished in %.2f seconds", time.Since(start).Seconds())
 
 	// No more work can be queued on the gather queue so we can close it.
@@ -185,12 +179,18 @@ func (g *Gatherer) Gather() error {
 	inspectErr := g.inspectQueue.Wait()
 	g.log.Debugf("Inspect step finished in %.2f seconds", time.Since(start).Seconds())
 
-	// All work completed. Report fatal errors to caller.
-	if gatherErr != nil || inspectErr != nil {
-		return fmt.Errorf("failed to gather (gather: %w, inspect: %w)", gatherErr, inspectErr)
-	}
+	return errors.Join(
+		phaseError("prepare", prepareErr),
+		phaseError("gather", gatherErr),
+		phaseError("inspect", inspectErr),
+	)
+}
 
-	return nil
+func phaseError(phase string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%s: %w", phase, err)
 }
 
 func (g *Gatherer) Count() int {
@@ -332,7 +332,7 @@ func (g *Gatherer) gatherNamespaces() ([]string, error) {
 		ns, err := g.client.Resource(gvr).
 			Get(g.ctx, namespace, metav1.GetOptions{})
 		if err != nil {
-			if !errors.IsNotFound(err) {
+			if !apierrors.IsNotFound(err) {
 				return nil, fmt.Errorf("cannot get namespace %q: %s", namespace, err)
 			}
 
@@ -413,7 +413,7 @@ func (g *Gatherer) gatherResources(r *resourceInfo, namespace string) {
 		if err != nil {
 			// Fall back to full list only if this was an attempt to get the next
 			// page and the resource expired.
-			if opts.Continue == "" || !errors.IsResourceExpired(err) {
+			if opts.Continue == "" || !apierrors.IsResourceExpired(err) {
 				g.log.Warnf("Cannot list %q: %s", r.Name(), err)
 				break
 			}
