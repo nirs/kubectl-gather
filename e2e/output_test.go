@@ -41,6 +41,8 @@ func TestOutput(t *testing.T) {
 			t.Skip("oc not found, skipping remote test")
 		}
 
+		t.Cleanup(func() { cleanupMustGatherNamespaces(t) })
+
 		outputDir := "out/test-output-remote"
 		os.RemoveAll(outputDir)
 
