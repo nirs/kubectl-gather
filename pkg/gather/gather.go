@@ -127,15 +127,16 @@ func New(config *rest.Config, directory string, opts Options) (*Gatherer, error)
 		opts.Salt = RandomSalt()
 	}
 
+	ctx := context.TODO()
 	g := &Gatherer{
-		ctx:          context.TODO(),
+		ctx:          ctx,
 		config:       config,
 		httpClient:   httpClient,
 		client:       client,
 		output:       OutputDirectory{base: directory},
 		opts:         &opts,
-		gatherQueue:  NewWorkQueue(workQueueSize),
-		inspectQueue: NewWorkQueue(workQueueSize),
+		gatherQueue:  NewWorkQueue(ctx, workQueueSize),
+		inspectQueue: NewWorkQueue(ctx, workQueueSize),
 		log:          opts.Log,
 		resources:    make(map[string]struct{}),
 	}

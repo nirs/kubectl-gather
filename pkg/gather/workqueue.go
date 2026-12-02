@@ -3,7 +3,10 @@
 
 package gather
 
-import "sync"
+import (
+	"context"
+	"sync"
+)
 
 type WorkFunc func() error
 
@@ -12,6 +15,7 @@ type Queuer interface {
 }
 
 type WorkQueue struct {
+	ctx     context.Context
 	queue   chan WorkFunc
 	workers int
 	wg      sync.WaitGroup
@@ -20,15 +24,19 @@ type WorkQueue struct {
 	closed  bool
 }
 
-func NewWorkQueue(workers int) *WorkQueue {
+func NewWorkQueue(ctx context.Context, workers int) *WorkQueue {
 	return &WorkQueue{
+		ctx:     ctx,
 		queue:   make(chan WorkFunc),
 		workers: workers,
 	}
 }
 
 func (q *WorkQueue) Queue(work WorkFunc) {
-	q.queue <- work
+	select {
+	case q.queue <- work:
+	case <-q.ctx.Done():
+	}
 }
 
 func (q *WorkQueue) Start() {
@@ -37,6 +45,10 @@ func (q *WorkQueue) Start() {
 		go func() {
 			defer q.wg.Done()
 			for work := range q.queue {
+				// A send can still win the select in Queue after cancellation.
+				if q.ctx.Err() != nil {
+					continue
+				}
 				err := work()
 				if err != nil {
 					q.setFirstError(err)
