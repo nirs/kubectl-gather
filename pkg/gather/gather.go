@@ -155,7 +155,7 @@ func New(config *rest.Config, directory string, opts Options) (*Gatherer, error)
 	return g, nil
 }
 
-func (g *Gatherer) Gather() error {
+func (g *Gatherer) Gather() (err error) {
 	start := time.Now()
 	g.gatherQueue.Start()
 	g.inspectQueue.Start()
@@ -166,6 +166,20 @@ func (g *Gatherer) Gather() error {
 		_ = g.gatherQueue.Wait()
 		g.inspectQueue.Close()
 		_ = g.inspectQueue.Wait()
+
+		// Wait does not report dropped work. Check the context after both
+		// queues finish, including when prepare failed.
+		if ctxErr := g.ctx.Err(); ctxErr != nil {
+			if ctxErr == context.DeadlineExceeded {
+				g.log.Warnf(
+					"Gather deadline exceeded after %.3f seconds, results may be partial",
+					time.Since(start).Seconds(),
+				)
+			} else {
+				g.log.Warn("Gather cancelled, results may be partial")
+			}
+			err = ctxErr
+		}
 	}()
 
 	// Start the prepare step, looking up namespaces and API resources and
