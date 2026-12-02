@@ -3,7 +3,10 @@
 
 package gather
 
-import "sync"
+import (
+	"context"
+	"sync"
+)
 
 type WorkFunc func() error
 
@@ -12,6 +15,7 @@ type Queuer interface {
 }
 
 type WorkQueue struct {
+	ctx     context.Context
 	queue   chan WorkFunc
 	workers int
 	wg      sync.WaitGroup
@@ -20,15 +24,19 @@ type WorkQueue struct {
 	closed  bool
 }
 
-func NewWorkQueue(workers int) *WorkQueue {
+func NewWorkQueue(ctx context.Context, workers int) *WorkQueue {
 	return &WorkQueue{
+		ctx:     ctx,
 		queue:   make(chan WorkFunc),
 		workers: workers,
 	}
 }
 
 func (q *WorkQueue) Queue(work WorkFunc) {
-	q.queue <- work
+	select {
+	case q.queue <- work:
+	case <-q.ctx.Done():
+	}
 }
 
 func (q *WorkQueue) Start() {
@@ -36,18 +44,32 @@ func (q *WorkQueue) Start() {
 		q.wg.Add(1)
 		go func() {
 			defer q.wg.Done()
-			for work := range q.queue {
-				err := work()
-				if err != nil {
-					q.setFirstError(err)
+			for {
+				select {
+				case <-q.ctx.Done():
+					return
+				case work, ok := <-q.queue:
+					// The receive can win even if the context is done.
+					if !ok || q.ctx.Err() != nil {
+						return
+					}
+					if err := work(); err != nil {
+						q.setFirstError(err)
+					}
 				}
 			}
 		}()
 	}
 }
 
+// Wait waits for all workers to finish. Call Close before Wait when no more
+// work will be submitted. Wait returns the context error if the context is
+// done, otherwise the first callback error or nil.
 func (q *WorkQueue) Wait() error {
 	q.wg.Wait()
+	if err := q.ctx.Err(); err != nil {
+		return err
+	}
 	return q.firstError()
 }
 
