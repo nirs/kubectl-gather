@@ -57,7 +57,7 @@ func TestWorkQueueCloseTwice(t *testing.T) {
 	q.Start()
 
 	q.Close()
-	q.Close() // Gather's deferred cleanup can close an already closed queue.
+	q.Close()
 
 	if err := q.Wait(); err != nil {
 		t.Fatal(err)
