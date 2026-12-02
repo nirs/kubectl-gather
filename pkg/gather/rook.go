@@ -101,7 +101,7 @@ func (a *RookAddon) gatherCommands(namespace string) {
 }
 
 func (a *RookAddon) gatherCommand(rc *RemoteCommand, command ...string) {
-	if err := rc.Gather(command...); err != nil {
+	if err := rc.Gather(a.Context(), command...); err != nil {
 		a.log.Warnf("Error running %q: %s", strings.Join(command, "-"), err)
 	}
 }
