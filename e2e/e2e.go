@@ -9,6 +9,9 @@ import (
 	"path/filepath"
 	"time"
 
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/tools/clientcmd"
+
 	"github.com/nirs/kubectl-gather/e2e/logging"
 	"github.com/nirs/kubectl-gather/e2e/test"
 )
@@ -96,4 +99,16 @@ func findDataRoot(t *test.T, clusterDir string) string {
 	}
 
 	return filepath.Base(filepath.Dir(matches[0]))
+}
+
+func newClientset(context string) (*kubernetes.Clientset, error) {
+	loadingRules := clientcmd.NewDefaultClientConfigLoadingRules()
+	configOverrides := &clientcmd.ConfigOverrides{CurrentContext: context}
+	kubeConfig := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(loadingRules, configOverrides)
+
+	config, err := kubeConfig.ClientConfig()
+	if err != nil {
+		return nil, err
+	}
+	return kubernetes.NewForConfig(config)
 }
