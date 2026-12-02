@@ -203,7 +203,7 @@ func runGather(cmd *cobra.Command, args []string) {
 	}
 
 	if remote {
-		remoteGather(clusterConfigs)
+		remoteGather(cmd.Context(), clusterConfigs)
 	} else {
 		localGather(clusterConfigs)
 	}
