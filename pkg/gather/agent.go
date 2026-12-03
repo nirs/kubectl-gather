@@ -18,9 +18,7 @@ import (
 	toolswatch "k8s.io/client-go/tools/watch"
 )
 
-const (
-	agentPodTimeoutSeconds = 60
-)
+const agentPodTimeout = time.Minute
 
 type AgentPod struct {
 	Client *kubernetes.Clientset
@@ -67,10 +65,10 @@ func NewAgentPod(name string, client *kubernetes.Clientset, log *zap.SugaredLogg
 	return &AgentPod{Pod: &pod, Client: client, Log: log}
 }
 
-func (a *AgentPod) Create() error {
+func (a *AgentPod) Create(ctx context.Context) error {
 	a.Log.Debugf("Starting agent pod %q", a)
 	pod, err := a.Client.CoreV1().Pods(a.Pod.Namespace).
-		Create(context.TODO(), a.Pod, metav1.CreateOptions{})
+		Create(ctx, a.Pod, metav1.CreateOptions{})
 	if err != nil {
 		return err
 	}
@@ -93,8 +91,8 @@ func (w *agentWatcher) WatchWithContext(
 	return w.agent.Client.CoreV1().Pods(w.agent.Pod.Namespace).Watch(ctx, opts)
 }
 
-func (a *AgentPod) WaitUntilRunning() error {
-	ctx, cancel := context.WithTimeout(context.Background(), agentPodTimeoutSeconds*time.Second)
+func (a *AgentPod) WaitUntilRunning(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, agentPodTimeout)
 	defer cancel()
 
 	w := agentWatcher{agent: a}
@@ -125,13 +123,20 @@ func (a *AgentPod) WaitUntilRunning() error {
 		}
 	}
 
-	return fmt.Errorf("timeout waiting for agent pod %q running phase", a)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return fmt.Errorf("watch for agent pod %q closed before it was running", a)
 }
 
 func (a *AgentPod) Delete() {
+	// Cleanup must still be able to reach the cluster after gather cancellation.
+	ctx, cancel := context.WithTimeout(context.Background(), agentPodTimeout)
+	defer cancel()
+
 	a.Log.Debugf("Deleting agent pod %q", a)
 	err := a.Client.CoreV1().Pods(a.Pod.Namespace).
-		Delete(context.TODO(), a.Pod.Name, metav1.DeleteOptions{})
+		Delete(ctx, a.Pod.Name, metav1.DeleteOptions{})
 	if err != nil {
 		a.Log.Warnf("Cannot delete agent pod %q: %s", a, err)
 	}

@@ -41,6 +41,8 @@ func TestOutput(t *testing.T) {
 			t.Skip("oc not found, skipping remote test")
 		}
 
+		t.Cleanup(func() { cleanupMustGatherNamespaces(t) })
+
 		outputDir := "out/test-output-remote"
 		os.RemoveAll(outputDir)
 
@@ -227,7 +229,10 @@ func TestSecretSanitizationDisabled(dt *testing.T) {
 		for _, secret := range gatheredSecrets(t, outputDir, cluster) {
 			_, ok := secret.Annotations["kubectl-gather.nirs.github.com/sanitized"]
 			if ok {
-				t.Errorf("secret %s: should not be sanitized when --insecure-secrets is set", secret.Name)
+				t.Errorf(
+					"secret %s: should not be sanitized when --insecure-secrets is set",
+					secret.Name,
+				)
 			}
 			for key, value := range secret.Data {
 				if len(value) == 0 {

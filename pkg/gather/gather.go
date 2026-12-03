@@ -71,6 +71,7 @@ type Addon interface {
 }
 
 type Gatherer struct {
+	ctx          context.Context
 	config       *rest.Config
 	httpClient   *http.Client
 	client       *dynamic.DynamicClient
@@ -126,14 +127,16 @@ func New(config *rest.Config, directory string, opts Options) (*Gatherer, error)
 		opts.Salt = RandomSalt()
 	}
 
+	ctx := context.TODO()
 	g := &Gatherer{
+		ctx:          ctx,
 		config:       config,
 		httpClient:   httpClient,
 		client:       client,
 		output:       OutputDirectory{base: directory},
 		opts:         &opts,
-		gatherQueue:  NewWorkQueue(workQueueSize),
-		inspectQueue: NewWorkQueue(workQueueSize),
+		gatherQueue:  NewWorkQueue(ctx, workQueueSize),
+		inspectQueue: NewWorkQueue(ctx, workQueueSize),
 		log:          opts.Log,
 		resources:    make(map[string]struct{}),
 	}
@@ -152,7 +155,7 @@ func New(config *rest.Config, directory string, opts Options) (*Gatherer, error)
 	return g, nil
 }
 
-func (g *Gatherer) Gather() error {
+func (g *Gatherer) Gather() (err error) {
 	start := time.Now()
 	g.gatherQueue.Start()
 	g.inspectQueue.Start()
@@ -163,6 +166,20 @@ func (g *Gatherer) Gather() error {
 		_ = g.gatherQueue.Wait()
 		g.inspectQueue.Close()
 		_ = g.inspectQueue.Wait()
+
+		// Wait does not report dropped work. Check the context after both
+		// queues finish, including when prepare failed.
+		if ctxErr := g.ctx.Err(); ctxErr != nil {
+			if ctxErr == context.DeadlineExceeded {
+				g.log.Warnf(
+					"Gather deadline exceeded after %.3f seconds, results may be partial",
+					time.Since(start).Seconds(),
+				)
+			} else {
+				g.log.Warn("Gather cancelled, results may be partial")
+			}
+			err = ctxErr
+		}
 	}()
 
 	// Start the prepare step, looking up namespaces and API resources and
@@ -197,7 +214,7 @@ func (g *Gatherer) Count() int {
 // clusterTime returns the current time on the cluster by reading the Date
 // header from an API server response.
 func (g *Gatherer) clusterTime() (*time.Time, error) {
-	req, err := http.NewRequest("GET", g.config.Host+"/version", nil)
+	req, err := http.NewRequestWithContext(g.ctx, "GET", g.config.Host+"/version", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -281,7 +298,7 @@ func (g *Gatherer) listAPIResources() ([]resourceInfo, error) {
 		return nil, err
 	}
 
-	items, err := client.ServerPreferredResources()
+	items, err := client.ServerPreferredResourcesWithContext(g.ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -327,7 +344,7 @@ func (g *Gatherer) gatherNamespaces() ([]string, error) {
 
 	for _, namespace := range g.opts.Namespaces {
 		ns, err := g.client.Resource(gvr).
-			Get(context.TODO(), namespace, metav1.GetOptions{})
+			Get(g.ctx, namespace, metav1.GetOptions{})
 		if err != nil {
 			if !errors.IsNotFound(err) {
 				return nil, fmt.Errorf("cannot get namespace %q: %s", namespace, err)
@@ -405,9 +422,13 @@ func (g *Gatherer) gatherResources(r *resourceInfo, namespace string) {
 	opts := metav1.ListOptions{Limit: listResourcesLimit}
 	count := 0
 
-	for {
+	for g.ctx.Err() == nil {
 		list, err := g.listResources(r, namespace, opts)
 		if err != nil {
+			if g.ctx.Err() != nil {
+				break
+			}
+
 			// Fall back to full list only if this was an attempt to get the next
 			// page and the resource expired.
 			if opts.Continue == "" || !errors.IsResourceExpired(err) {
@@ -428,6 +449,10 @@ func (g *Gatherer) gatherResources(r *resourceInfo, namespace string) {
 		}
 
 		for i := range list.Items {
+			if g.ctx.Err() != nil {
+				break
+			}
+
 			item := &list.Items[i]
 			key := g.keyFromResource(r, item)
 
@@ -464,17 +489,16 @@ func (g *Gatherer) listResources(
 ) (*unstructured.UnstructuredList, error) {
 	start := time.Now()
 
-	ctx := context.TODO()
 	var list *unstructured.UnstructuredList
 	var err error
 
 	if r.Namespaced {
 		list, err = g.client.Resource(r.GroupVersionResource).
 			Namespace(namespace).
-			List(ctx, opts)
+			List(g.ctx, opts)
 	} else {
 		list, err = g.client.Resource(r.GroupVersionResource).
-			List(ctx, opts)
+			List(g.ctx, opts)
 	}
 
 	if err != nil {
@@ -519,16 +543,15 @@ func (g *Gatherer) getResource(
 	r *resourceInfo,
 	name types.NamespacedName,
 ) (*unstructured.Unstructured, error) {
-	ctx := context.TODO()
 	var opts metav1.GetOptions
 
 	if r.Namespaced {
 		return g.client.Resource(r.GroupVersionResource).
 			Namespace(name.Namespace).
-			Get(ctx, name.Name, opts)
+			Get(g.ctx, name.Name, opts)
 	} else {
 		return g.client.Resource(r.GroupVersionResource).
-			Get(ctx, name.Name, opts)
+			Get(g.ctx, name.Name, opts)
 	}
 }
 
