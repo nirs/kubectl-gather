@@ -2,7 +2,7 @@ module github.com/nirs/kubectl-gather
 
 go 1.26.0
 
-toolchain go1.27.2
+toolchain go1.27.5
 
 require (
 	github.com/aymanbagabas/go-udiff v0.4.2
