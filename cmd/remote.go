@@ -57,7 +57,7 @@ func runMustGather(config *kubeconfig.Config, directory string) error {
 
 	log.Debugf("Running command: %s", cmd)
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("oc adm must-gather error: %s: %s", err, stderr.String())
+		return fmt.Errorf("oc adm must-gather error: %w: %s", err, stderr.String())
 	}
 
 	elapsed := time.Since(start).Seconds()
