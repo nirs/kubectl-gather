@@ -117,7 +117,7 @@ func (a *AgentPod) WaitUntilRunning(ctx context.Context) error {
 			}
 		case watch.Error:
 			err := apierrors.FromObject(event.Object)
-			return fmt.Errorf("agent pod %q watch error: %s", a, err)
+			return fmt.Errorf("agent pod %q watch error: %w", a, err)
 		case watch.Deleted:
 			return fmt.Errorf("agent pod %q was deleted", a)
 		}

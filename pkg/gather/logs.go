@@ -62,7 +62,7 @@ func (a *LogsAddon) Inspect(pod *unstructured.Unstructured, _ *time.Time) error 
 
 	containers, err := a.listContainers(pod)
 	if err != nil {
-		return fmt.Errorf("cannot find containers in pod \"%s/%s\": %s",
+		return fmt.Errorf("cannot find containers in pod \"%s/%s\": %w",
 			pod.GetNamespace(), pod.GetName(), err)
 	}
 

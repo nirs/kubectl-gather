@@ -72,7 +72,7 @@ func (d *RemoteDirectory) Gather(ctx context.Context, src string, dst string) er
 		}
 		stderr := remoteError.String()
 		if !d.isFileChangedError(remoteErr, stderr) {
-			return fmt.Errorf("remote tar error: %s: %q", remoteErr, stderr)
+			return fmt.Errorf("remote tar error: %w: %q", remoteErr, stderr)
 		}
 	}
 
@@ -80,7 +80,7 @@ func (d *RemoteDirectory) Gather(ctx context.Context, src string, dst string) er
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		return fmt.Errorf("local tar error: %s: %q", localErr, localError.String())
+		return fmt.Errorf("local tar error: %w: %q", localErr, localError.String())
 	}
 
 	return nil
