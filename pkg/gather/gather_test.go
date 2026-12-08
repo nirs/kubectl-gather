@@ -23,14 +23,18 @@ func TestGatherContextError(t *testing.T) {
 		defer cancel()
 
 		// Cancel during API discovery without making a network request.
+		discoveryErr := errors.New("discovery failed")
 		client := fake.CreateHTTPClient(func(*http.Request) (*http.Response, error) {
 			cancel()
-			return nil, errors.New("discovery failed")
+			return nil, discoveryErr
 		})
 		g := newGathererWithHTTPClient(ctx, client)
 		err := g.Gather()
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("Gather() = %v, want context.Canceled", err)
+		}
+		if !errors.Is(err, discoveryErr) {
+			t.Errorf("Gather() = %v, missing discovery error", err)
 		}
 		for _, phase := range []string{"prepare", "gather", "inspect"} {
 			if !strings.Contains(err.Error(), phase+": ") {
