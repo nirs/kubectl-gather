@@ -252,7 +252,7 @@ func (g *Gatherer) prepare() error {
 	resources, err := g.listAPIResources()
 	if err != nil {
 		// We cannot gather anything.
-		return fmt.Errorf("cannot list api resources: %s", err)
+		return fmt.Errorf("cannot list api resources: %w", err)
 	}
 
 	for i := range resources {
@@ -333,7 +333,7 @@ func (g *Gatherer) gatherNamespaces() ([]string, error) {
 			Get(g.ctx, namespace, metav1.GetOptions{})
 		if err != nil {
 			if !apierrors.IsNotFound(err) {
-				return nil, fmt.Errorf("cannot get namespace %q: %s", namespace, err)
+				return nil, fmt.Errorf("cannot get namespace %q: %w", namespace, err)
 			}
 
 			// Expected condition when gathering multiple clusters.
