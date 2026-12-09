@@ -3,11 +3,18 @@
 package e2e
 
 import (
+	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
+
+	"k8s.io/apimachinery/pkg/util/wait"
 
 	"github.com/nirs/kubectl-gather/e2e/clusters"
 	"github.com/nirs/kubectl-gather/e2e/gather"
@@ -149,6 +156,110 @@ func TestGatherRemote(dt *testing.T) {
 	t.Debugf("Data root: %s", dataRoot)
 
 	validateGatherAll(t, validate.New(outputDir).WithDataRoot(dataRoot))
+}
+
+var gatherSignals = []struct {
+	name   string
+	signal os.Signal
+}{
+	{"sigint", os.Interrupt},
+	{"sigterm", syscall.SIGTERM},
+}
+
+func TestGatherSignalLocal(dt *testing.T) {
+	if runtime.GOOS == "windows" {
+		dt.Skip("Unix signal delivery required")
+	}
+	for _, tc := range gatherSignals {
+		dt.Run(tc.name, func(dt *testing.T) {
+			t := test.WithLog(dt)
+			outputDir := "out/test-gather-signal-local-" + tc.name
+
+			gatherCmd, err := gather.Start(t,
+				"--contexts", strings.Join(clusters.Names, ","),
+				"--output-dir", outputDir,
+			)
+			if err != nil {
+				t.Fatalf("Start kubectl-gather: %v", err)
+			}
+
+			waitForGatherDir(t, gatherCmd, filepath.Join(outputDir, clusters.C1))
+			gatherCmd.Signal(t, tc.signal)
+			gatherCmd.Wait(t, 3*time.Second)
+
+			checkGatherCancelled(t, gatherCmd)
+		})
+	}
+}
+
+func TestGatherSignalRemote(dt *testing.T) {
+	if runtime.GOOS == "windows" {
+		dt.Skip("Unix signal delivery required")
+	}
+	t := test.WithLog(dt)
+	if _, err := exec.LookPath("oc"); err != nil {
+		t.Skip("oc not found, skipping remote test")
+	}
+
+	for _, tc := range gatherSignals {
+		dt.Run(tc.name, func(dt *testing.T) {
+			t := test.WithLog(dt)
+			outputDir := "out/test-gather-signal-remote-" + tc.name
+			t.Cleanup(func() { cleanupMustGatherNamespaces(t) })
+
+			gatherCmd, err := gather.Start(t,
+				"--contexts", strings.Join(clusters.Names, ","),
+				"--output-dir", outputDir,
+				"--remote",
+			)
+			if err != nil {
+				t.Fatalf("Start kubectl-gather: %v", err)
+			}
+
+			waitForGatherDir(t, gatherCmd, filepath.Join(outputDir, clusters.C1))
+			gatherCmd.Signal(t, tc.signal)
+			gatherCmd.Wait(t, 10*time.Second)
+
+			checkGatherCancelled(t, gatherCmd)
+		})
+	}
+}
+
+// waitForGatherDir waits for the per-cluster output directory so the test sends
+// the signal during gathering, not during CLI startup. The top-level directory
+// is created earlier for gather.log. Local workers create the cluster directory
+// when writing output; in remote mode, oc creates it after installing its
+// signal handler, before creating the must-gather namespace.
+func waitForGatherDir(t *test.T, gatherCmd *gather.Process, path string) {
+	t.Helper()
+	err := wait.PollUntilContextCancel(
+		gatherCmd.Context(),
+		20*time.Millisecond,
+		true,
+		func(context.Context) (bool, error) {
+			info, err := os.Stat(path)
+			if errors.Is(err, os.ErrNotExist) {
+				return false, nil
+			}
+			return err == nil && info.IsDir(), err
+		},
+	)
+	if err != nil {
+		t.Fatalf("Wait for gather directory %q: %v", path, err)
+	}
+}
+
+func checkGatherCancelled(t *test.T, gatherCmd *gather.Process) {
+	t.Helper()
+	if code := gatherCmd.ExitCode(); code != 1 {
+		t.Fatalf("Expected kubectl-gather to exit with status 1 after cancellation, got %d", code)
+	}
+
+	const diagnostic = "Gather was cancelled; results may be partial"
+	stderr := gatherCmd.Stderr()
+	if n := strings.Count(stderr, diagnostic); n != 1 {
+		t.Errorf("Expected one %q diagnostic, got %d; stderr:\n%s", diagnostic, n, stderr)
+	}
 }
 
 func TestGatherMultipleKubeconfigs(dt *testing.T) {
