@@ -85,7 +85,10 @@ func deleteMustGatherNamespacesFromCluster(ctx context.Context, t *test.T, clust
 	}
 }
 
-func mustGatherNamespaces(ctx context.Context, client *kubernetes.Clientset) (map[string]struct{}, error) {
+func mustGatherNamespaces(
+	ctx context.Context,
+	client *kubernetes.Clientset,
+) (map[string]struct{}, error) {
 	namespaces, err := client.CoreV1().Namespaces().List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return nil, err

@@ -102,7 +102,13 @@ func (r *resourceInfo) Name() string {
 	return r.Group + "/" + r.Resource
 }
 
-func New(config *rest.Config, directory string, opts Options) (*Gatherer, error) {
+// New creates a gatherer whose work is governed by ctx.
+func New(
+	ctx context.Context,
+	config *rest.Config,
+	directory string,
+	opts Options,
+) (*Gatherer, error) {
 	// We want list all api resources (~80) quickly, gather logs from all pods,
 	// and run various commands on the nodes. This change makes gathering 60
 	// times faster than the defaults. (9.6 seconds -> 0.15 seconds).
@@ -128,7 +134,6 @@ func New(config *rest.Config, directory string, opts Options) (*Gatherer, error)
 		opts.Salt = RandomSalt()
 	}
 
-	ctx := context.TODO()
 	g := &Gatherer{
 		ctx:          ctx,
 		config:       config,
@@ -156,9 +161,12 @@ func New(config *rest.Config, directory string, opts Options) (*Gatherer, error)
 	return g, nil
 }
 
-// Gather collects resources and waits for all started work to finish.
-// Use errors.Is on the returned error to check for context.Canceled or
-// context.DeadlineExceeded.
+// Gather collects resources using the context passed to [New]. If that context
+// is canceled or its deadline expires, Gather stops starting new work and waits
+// for work already started, including cleanup. The output may be partial.
+//
+// Use [errors.Is] on the returned error to check for [context.Canceled] or
+// [context.DeadlineExceeded].
 func (g *Gatherer) Gather() error {
 	start := time.Now()
 	g.gatherQueue.Start()

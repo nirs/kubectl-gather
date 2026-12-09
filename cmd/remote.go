@@ -6,6 +6,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -23,7 +24,7 @@ func remoteGather(ctx context.Context, clusterConfigs []*kubeconfig.Config) {
 	start := time.Now()
 
 	wg := sync.WaitGroup{}
-	errors := make(chan error, len(clusterConfigs))
+	results := make(chan error, len(clusterConfigs))
 
 	for i := range clusterConfigs {
 		clusterConfig := clusterConfigs[i]
@@ -33,15 +34,20 @@ func remoteGather(ctx context.Context, clusterConfigs []*kubeconfig.Config) {
 		go func() {
 			defer wg.Done()
 			if err := runMustGather(ctx, clusterConfig, clusterDir); err != nil {
-				errors <- err
+				results <- clusterError(clusterConfig.Name, err)
 			}
 		}()
 	}
 
 	wg.Wait()
-	close(errors)
+	close(results)
+	failIfPartialGather(ctx)
 
-	for err := range errors {
+	var errs []error
+	for err := range results {
+		errs = append(errs, err)
+	}
+	if err := errors.Join(errs...); err != nil {
 		log.Fatal(err)
 	}
 
