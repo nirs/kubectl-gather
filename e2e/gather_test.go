@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/nirs/kubectl-gather/e2e/clusters"
+	"github.com/nirs/kubectl-gather/e2e/gather"
 	"github.com/nirs/kubectl-gather/e2e/logging"
 	"github.com/nirs/kubectl-gather/e2e/test"
 	"github.com/nirs/kubectl-gather/e2e/validate"
@@ -99,7 +100,7 @@ func TestGatherLocal(dt *testing.T) {
 	t := test.WithLog(dt)
 	outputDir := "out/test-gather-local"
 
-	if err := runGather(t,
+	if err := gather.Run(t,
 		"--contexts", strings.Join(clusters.Names, ","),
 		// Use the legacy option to verify that it remains supported.
 		"--directory", outputDir,
@@ -115,7 +116,7 @@ func TestGatherClusterTrue(dt *testing.T) {
 	t := test.WithLog(dt)
 	outputDir := "out/test-gather-cluster-true"
 
-	if err := runGather(t,
+	if err := gather.Run(t,
 		"--contexts", strings.Join(clusters.Names, ","),
 		"--cluster=true",
 		"--output-dir", outputDir,
@@ -136,7 +137,7 @@ func TestGatherRemote(dt *testing.T) {
 
 	outputDir := "out/test-gather-remote"
 
-	if err := runGather(t,
+	if err := gather.Run(t,
 		"--contexts", strings.Join(clusters.Names, ","),
 		"--remote",
 		"--output-dir", outputDir,
@@ -156,7 +157,7 @@ func TestGatherMultipleKubeconfigs(dt *testing.T) {
 
 	kubeconfigs := exportKubeconfigs(t)
 
-	if err := runGather(t,
+	if err := gather.Run(t,
 		"--kubeconfig", strings.Join(kubeconfigs, ","),
 		"--output-dir", outputDir,
 	); err != nil {
@@ -178,7 +179,7 @@ func TestGatherMultipleKubeconfigsRemote(dt *testing.T) {
 
 	kubeconfigs := exportKubeconfigs(t)
 
-	if err := runGather(t,
+	if err := gather.Run(t,
 		"--kubeconfig", strings.Join(kubeconfigs, ","),
 		"--remote",
 		"--output-dir", outputDir,
@@ -196,7 +197,7 @@ func TestGatherClusterFalse(dt *testing.T) {
 	t := test.WithLog(dt)
 	outputDir := "out/test-gather-cluster-false"
 
-	if err := runGather(t,
+	if err := gather.Run(t,
 		"--contexts", strings.Join(clusters.Names, ","),
 		"--cluster=false",
 		"--output-dir", outputDir,
@@ -244,7 +245,7 @@ func TestGatherEmptyNamespaces(dt *testing.T) {
 	t := test.WithLog(dt)
 	outputDir := "out/test-gather-empty-namespaces"
 
-	if err := runGather(t,
+	if err := gather.Run(t,
 		"--contexts", strings.Join(clusters.Names, ","),
 		"--namespaces=", "",
 		"--output-dir", outputDir,
@@ -259,7 +260,7 @@ func TestGatherEmptyNamespacesClusterFalse(dt *testing.T) {
 	t := test.WithLog(dt)
 	outputDir := "out/test-gather-empty-namespaces-cluster-false"
 
-	if err := runGather(t,
+	if err := gather.Run(t,
 		"--contexts", strings.Join(clusters.Names, ","),
 		"--namespaces=", "",
 		"--cluster=false",
@@ -275,7 +276,7 @@ func TestGatherEmptyNamespacesClusterTrue(dt *testing.T) {
 	t := test.WithLog(dt)
 	outputDir := "out/test-gather-empty-namespaces-cluster-true"
 
-	if err := runGather(t,
+	if err := gather.Run(t,
 		"--contexts", strings.Join(clusters.Names, ","),
 		"--namespaces=", "",
 		"--cluster=true",
@@ -324,7 +325,7 @@ func TestGatherSpecificNamespaces(dt *testing.T) {
 	t := test.WithLog(dt)
 	outputDir := "out/test-gather-specific-namespaces"
 
-	if err := runGather(t,
+	if err := gather.Run(t,
 		"--contexts", strings.Join(clusters.Names, ","),
 		"--namespaces", "test-common,test-c1",
 		"--output-dir", outputDir,
@@ -339,7 +340,7 @@ func TestGatherSpecificNamespacesClusterFalse(dt *testing.T) {
 	t := test.WithLog(dt)
 	outputDir := "out/test-gather-specific-namespaces-cluster-false"
 
-	if err := runGather(t,
+	if err := gather.Run(t,
 		"--contexts", strings.Join(clusters.Names, ","),
 		"--namespaces", "test-common,test-c1",
 		"--cluster=false",
@@ -355,7 +356,7 @@ func TestGatherSpecificNamespacesClusterTrue(dt *testing.T) {
 	t := test.WithLog(dt)
 	outputDir := "out/test-gather-specific-namespaces-cluster-true"
 
-	if err := runGather(t,
+	if err := gather.Run(t,
 		"--contexts", strings.Join(clusters.Names, ","),
 		"--namespaces", "test-common,test-c1",
 		"--cluster=true",
@@ -398,7 +399,7 @@ func TestGatherAddonsLogs(dt *testing.T) {
 	t := test.WithLog(dt)
 	outputDir := "out/test-gather-addons-logs"
 
-	if err := runGather(t,
+	if err := gather.Run(t,
 		"--contexts", strings.Join(clusters.Names, ","),
 		"--namespaces", "test-common,test-c1,test-c2",
 		"--addons", "logs",
@@ -442,7 +443,7 @@ func TestGatherAddonsPVCs(dt *testing.T) {
 	t := test.WithLog(dt)
 	outputDir := "out/test-gather-addons-pvcs"
 
-	if err := runGather(t,
+	if err := gather.Run(t,
 		"--contexts", strings.Join(clusters.Names, ","),
 		"--namespaces", "test-common,test-c1,test-c2",
 		"--addons", "pvcs",
@@ -483,7 +484,7 @@ func TestGatherAddonsEmpty(dt *testing.T) {
 	t := test.WithLog(dt)
 	outputDir := "out/test-gather-addons-empty"
 
-	if err := runGather(t,
+	if err := gather.Run(t,
 		"--contexts", strings.Join(clusters.Names, ","),
 		"--namespaces", "test-common,test-c1,test-c2",
 		"--addons=",
@@ -528,15 +529,15 @@ func TestGatherAddonsEmpty(dt *testing.T) {
 
 // TestTextLogs checks the default text log format, which no other test covers.
 //
-// Unlike other tests, this one uses exec.Command directly instead of runGather:
-// runGather always adds --log-format json, which would hide the text format
+// Unlike other tests, this one uses exec.Command directly instead of gather.Run:
+// gather.Run always adds --log-format json, which would hide the text format
 // under test.
 func TestTextLogs(dt *testing.T) {
 	t := test.WithLog(dt)
 	outputDir := "out/test-text-logs"
 
 	cmd := exec.Command(
-		kubectlGather,
+		gather.Executable,
 		"--contexts", strings.Join(clusters.Names, ","),
 		"--output-dir", outputDir,
 	)
