@@ -762,6 +762,12 @@ Gathered 659 resources from 2 clusters in 0.140 seconds
 To extract also debug level logs you can use the `gather.log` file from
 the gather directory.
 
+### Go library migration in v0.16.0
+
+`gather.New` now takes a `context.Context` as its first argument. Pass your
+own context to cancel the gather or set a deadline. To preserve the previous
+behavior, use `gather.New(context.Background(), config, directory, opts)`.
+
 ## Similar projects
 
 - [must-gather](https://github.com/openshift/must-gather) - similar tool

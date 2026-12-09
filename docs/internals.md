@@ -19,7 +19,8 @@ This step runs in the goroutine calling Gather(). This step includes:
 1. Queuing gatherResources(resource, namespace) for every resource and namespace in the gatherWorkqueu.
 1. Close the gatherWorkqueue
 
-This step ends when all work was queued in the resources work queue. Since the queue is unbuffered, this ends when the last gatherResources() call was queued.
+On a successful run, this step ends when a worker has received the last
+`gatherResources()` submission from the unbuffered gather queue.
 
 ### Gather step
 
@@ -55,3 +56,15 @@ Work done in the inspect queue depends on the addon. Examples are:
 Workers cannot queue more work in the inspectWorkqueue. All work must be queued in gather step.
 
 The workers exit when there is no more work to do.
+
+### Cancellation and deadlines
+
+All clusters in a CLI run share the same context. In each local gather,
+both work queues use that context. If it is cancelled or its deadline
+expires, blocked submissions unblock, new work is dropped, and workers
+skip items they have not started. `Gather()` waits for work already started
+before returning.
+
+`Gather()` joins errors from the prepare, gather, and inspect steps.
+Callers can use `errors.Is` to detect `context.Canceled` or
+`context.DeadlineExceeded` in the returned error.

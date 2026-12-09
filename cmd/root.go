@@ -4,13 +4,16 @@
 package cmd
 
 import (
+	"context"
 	"encoding/base64"
 	"fmt"
 	stdlog "log"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -202,11 +205,30 @@ func runGather(cmd *cobra.Command, args []string) {
 		log.Infof("Storing data in %q", directory)
 	}
 
+	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	if remote {
-		remoteGather(cmd.Context(), clusterConfigs)
+		remoteGather(ctx, clusterConfigs)
 	} else {
-		localGather(clusterConfigs)
+		localGather(ctx, clusterConfigs)
 	}
+}
+
+func failIfPartialGather(ctx context.Context) {
+	switch ctx.Err() {
+	case context.Canceled:
+		log.Fatal("Gather was cancelled; results may be partial")
+	case context.DeadlineExceeded:
+		log.Fatal("Gather timed out; results may be partial")
+	}
+}
+
+func clusterError(name string, err error) error {
+	if name == "" {
+		return fmt.Errorf("in-cluster: %w", err)
+	}
+	return fmt.Errorf("cluster %q: %w", name, err)
 }
 
 func validateOptions(cmd *cobra.Command) error {

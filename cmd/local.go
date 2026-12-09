@@ -4,6 +4,8 @@
 package cmd
 
 import (
+	"context"
+	"errors"
 	"path/filepath"
 	"sync"
 	"time"
@@ -17,7 +19,7 @@ type result struct {
 	Err   error
 }
 
-func localGather(clusterConfigs []*kubeconfig.Config) {
+func localGather(ctx context.Context, clusterConfigs []*kubeconfig.Config) {
 	start := time.Now()
 
 	wg := sync.WaitGroup{}
@@ -50,17 +52,17 @@ func localGather(clusterConfigs []*kubeconfig.Config) {
 		go func() {
 			defer wg.Done()
 
-			g, err := gather.New(clusterConfig.Config, clusterDir, options)
+			g, err := gather.New(ctx, clusterConfig.Config, clusterDir, options)
 			if err != nil {
-				results <- result{Err: err}
+				results <- result{Err: clusterError(clusterConfig.Name, err)}
 				return
 			}
 
-			err = g.Gather()
-			results <- result{Count: g.Count(), Err: err}
-			if err != nil {
+			if err := g.Gather(); err != nil {
+				results <- result{Err: clusterError(clusterConfig.Name, err)}
 				return
 			}
+			results <- result{Count: g.Count()}
 
 			elapsed := time.Since(start).Seconds()
 			if clusterConfig.Name != "" {
@@ -75,14 +77,18 @@ func localGather(clusterConfigs []*kubeconfig.Config) {
 
 	wg.Wait()
 	close(results)
+	failIfPartialGather(ctx)
 
 	count := 0
-
+	var errs []error
 	for r := range results {
 		if r.Err != nil {
-			log.Fatal(r.Err)
+			errs = append(errs, r.Err)
 		}
 		count += r.Count
+	}
+	if err := errors.Join(errs...); err != nil {
+		log.Fatal(err)
 	}
 
 	if len(namespaces) != 0 && count == 0 {
