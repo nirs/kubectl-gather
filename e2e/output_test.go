@@ -15,6 +15,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/nirs/kubectl-gather/e2e/clusters"
+	e2egather "github.com/nirs/kubectl-gather/e2e/gather"
 	"github.com/nirs/kubectl-gather/e2e/test"
 	"github.com/nirs/kubectl-gather/pkg/gather"
 )
@@ -24,7 +25,7 @@ func TestOutput(t *testing.T) {
 		t := test.WithLog(dt)
 		outputDir := "out/test-output-local"
 
-		if err := runGather(t,
+		if err := e2egather.Run(t,
 			"--contexts", clusters.C1,
 			"--output-dir", outputDir,
 		); err != nil {
@@ -46,7 +47,7 @@ func TestOutput(t *testing.T) {
 		outputDir := "out/test-output-remote"
 		os.RemoveAll(outputDir)
 
-		if err := runGather(t,
+		if err := e2egather.Run(t,
 			"--contexts", clusters.C1,
 			"--remote",
 			"--output-dir", outputDir,
@@ -166,7 +167,7 @@ func TestSecretSanitization(dt *testing.T) {
 	salt := gather.RandomSalt()
 	saltB64 := base64.StdEncoding.EncodeToString(salt[:])
 
-	if err := runGather(t,
+	if err := e2egather.Run(t,
 		"--contexts", strings.Join(clusters.Names, ","),
 		"--salt", saltB64,
 		"--output-dir", outputDir,
@@ -191,7 +192,7 @@ func TestSecretSanitizationRandomSalt(dt *testing.T) {
 	t := test.WithLog(dt)
 	outputDir := "out/test-secret-sanitization-random"
 
-	if err := runGather(t,
+	if err := e2egather.Run(t,
 		"--contexts", strings.Join(clusters.Names, ","),
 		"--output-dir", outputDir,
 	); err != nil {
@@ -217,7 +218,7 @@ func TestSecretSanitizationDisabled(dt *testing.T) {
 	t := test.WithLog(dt)
 	outputDir := "out/test-secret-sanitization-disabled"
 
-	if err := runGather(t,
+	if err := e2egather.Run(t,
 		"--contexts", strings.Join(clusters.Names, ","),
 		"--insecure-secrets",
 		"--output-dir", outputDir,
